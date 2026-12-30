@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Fitil Ustası</title>
+<meta name="claude:search" content="Fitil Ustası, ızgara labirentte bomba bırakılan bir atari oyunudur. Oyuncu sandıkları patlatır, güçlendirme toplar, yaratıkları temizleyip çıkış kapısına gider. Klavye ve dokunmatik tuşlarla oynanır.">
+<style>
+:root{color-scheme:light;--bg:#dfe7e4;--ink:#152a2e;--panel:#fff;--hot:#c2410c;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#0f1f23;--ink:#e4f0ec;--panel:#1d353a;--hot:#fb923c}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0f1f23;--ink:#e4f0ec;--panel:#1d353a;--hot:#fb923c}
+body{margin:0;background:var(--bg);color:var(--ink);font:600 15px system-ui,sans-serif;text-align:center;user-select:none;-webkit-user-select:none}
+main{max-width:520px;margin:auto;padding:8px}
+h1{font-size:24px;margin:2px;color:var(--hot)}
+#hud{display:flex;justify-content:space-between;margin:6px 2px}
+#wrap{position:relative;max-width:calc(62vh * 1.18);margin:auto}
+canvas{width:100%;display:block;border-radius:6px}
+#msg{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:#0c1a1de0;color:#fff;border-radius:6px;padding:12px}
+#msg[hidden]{display:none}
+#msg p{margin:0;font-weight:500;line-height:1.5}
+button{font:inherit;border:0;border-radius:12px;background:var(--panel);color:var(--ink);touch-action:none;cursor:pointer}
+#go{background:#fb923c;color:#1a0d05;padding:12px 28px}
+#pad{display:flex;justify-content:space-between;align-items:center;margin-top:10px}
+#dirs{display:grid;grid-template:repeat(3,48px)/repeat(3,54px);gap:3px}
+#bomb{width:104px;height:104px;border-radius:50%;background:#fb923c;color:#1a0d05;margin-right:8px}
+</style>
+</head>
+<body>
+<main>
+<h1>Fitil Ustası</h1>
+<div id="hud"></div>
+<div id="wrap">
+<canvas id="c" width="520" height="440"></canvas>
+<div id="msg"><p id="txt">Sandıkları patlat, tüm yaratıkları temizle, gizli kapıyı bulup içine gir.<br>Kendi alevine dikkat et!<br><br>🔥 menzil, 💣 fazladan bomba, 👟 hız<br>Klavye: ok tuşları / WASD, Boşluk: bomba, P: duraklat</p><button id="go">Oyuna başla</button></div>
+</div>
+<div id="pad">
+<div id="dirs">
+<button data-d="0" style="grid-area:1/2" aria-label="Yukarı">▲</button>
+<button data-d="1" style="grid-area:2/1" aria-label="Sol">◀</button>
+<button data-d="2" style="grid-area:2/3" aria-label="Sağ">▶</button>
+<button data-d="3" style="grid-area:3/2" aria-label="Aşağı">▼</button>
+</div>
+<button id="bomb">💣 Bomba</button>
+</div>
+</main>
+<script>
+const W=13,H=11,S=40,D=[[0,-1],[-1,0],[1,0],[0,1]];
+const g=document.getElementById('c').getContext('2d'),$=id=>document.getElementById(id);
+let map,items,door,me,foes,bombs,fires,level,lives,score,time,power,state='menu',held=[],safe,best=0;
+try{best=+localStorage.getItem('fitilBest')||0}catch(e){}
+const key=(x,y)=>x+','+y,rnd=n=>Math.random()*n|0;
+const ent=(x,y,sp,ghost)=>({x,y,tx:x,ty:y,p:0,sp,ghost,d:rnd(4)});
+const pos=e=>[e.x+(e.tx-e.x)*e.p,e.y+(e.ty-e.y)*e.p];
+const cell=e=>pos(e).map(Math.round);
+const bombAt=(x,y)=>bombs.find(b=>b.x==x&&b.y==y);
+const free=(x,y,ghost)=>map[y][x]!=1&&(ghost||map[y][x]!=2)&&!bombAt(x,y);
+
+function build(){
+  map=[];items={};bombs=[];fires={};time=180;
+  const crates=[];
+  for(let y=0;y<H;y++){map[y]=[];for(let x=0;x<W;x++){
+    let t=(!x||!y||x==W-1||y==H-1||(x%2==0&&y%2==0))?1:0;
+    if(!t&&x+y>4&&Math.random()<.42){t=2;crates.push([x,y])}
+    map[y][x]=t}}
+  crates.sort(()=>Math.random()-.5);
+  door=crates[0];
+  ['🔥','💣','👟','🔥','💣'].forEach((v,i)=>items[key(...crates[i+1])]=v);
+  const n=Math.min(2+level,8);foes=[];
+  while(foes.length<n){const x=1+rnd(W-2),y=1+rnd(H-2);
+    if(!map[y][x]&&x+y>8){const gh=level>1&&foes.length%3==2;foes.push(ent(x,y,(gh?1.2:1.6)+level*.12,gh))}}
+  spawn();
+}
+function spawn(){me=ent(1,1,0);me.d=3;safe=2.5;held=[]}
+function start(){level=1;lives=3;score=0;power={bomb:1,range:1,speed:3.4};build();play()}
+function play(){state='play';$('msg').hidden=true}
+function show(t,b){$('txt').innerHTML=t;$('go').textContent=b;$('msg').hidden=false}
+function end(){state='menu';if(score>best){best=score;try{localStorage.setItem('fitilBest',best)}catch(e){}}
+  show('Oyun bitti<br>Puan: '+score+'<br>En iyi: '+best,'Tekrar oyna')}
+function die(){if(--lives<=0)return end();bombs=[];fires={};spawn()}
+function drop(){
+  if(state!='play')return;
+  const [x,y]=cell(me);
+  if(bombs.length<power.bomb&&!bombAt(x,y))bombs.push({x,y,t:2.4,r:power.range});
+}
+function explode(b){
+  bombs.splice(bombs.indexOf(b),1);
+  fires[key(b.x,b.y)]=.5;spark(b.x,b.y);shake=.2;
+  for(const [dx,dy] of D)for(let i=1;i<=b.r;i++){
+    const x=b.x+dx*i,y=b.y+dy*i,k=key(x,y);
+    if(map[y][x]==1)break;
+    const o=bombAt(x,y);if(o){o.t=Math.min(o.t,.08);break}
+    fires[k]=.5;spark(x,y);
+    if(map[y][x]==2){map[y][x]=0;score+=10;break}
+    delete items[k];
+  }
+}
+function step(e,dt,choose){
+  if(e.x==e.tx&&e.y==e.ty){
+    const d=choose(e);if(d==null)return;
+    const x=e.x+D[d][0],y=e.y+D[d][1];
+    if(!free(x,y,e.ghost))return;
+    e.tx=x;e.ty=y;e.d=d;e.p=0;
+  }
+  e.p+=dt*e.sp;
+  if(e.p>=1){e.x=e.tx;e.y=e.ty;e.p=0}
+}
+function wander(e){
+  const ok=[0,1,2,3].filter(d=>free(e.x+D[d][0],e.y+D[d][1],e.ghost));
+  if(!ok.length)return null;
+  const calm=ok.filter(d=>!fires[key(e.x+D[d][0],e.y+D[d][1])]),list=calm.length?calm:ok;
+  return list.includes(e.d)&&Math.random()<.75?e.d:list[rnd(list.length)];
+}
+function update(dt){
+  time-=dt;safe-=dt;
+  if(time<=0){time=180;return die()}
+  me.sp=power.speed;shake-=dt;
+  parts=parts.filter(p=>{p.x+=p.vx*dt;p.y+=p.vy*dt;return (p.t-=dt)>0});
+  const d=held[held.length-1];
+  if(d!=null&&(me.x!=me.tx||me.y!=me.ty)&&d==3-me.d){
+    [me.x,me.tx]=[me.tx,me.x];[me.y,me.ty]=[me.ty,me.y];me.p=1-me.p;me.d=d}
+  if(d!=null)step(me,dt,()=>d);else if(me.x!=me.tx||me.y!=me.ty)step(me,dt,()=>null);
+  for(const k in fires)if((fires[k]-=dt)<=0)delete fires[k];
+  for(const b of [...bombs])if(bombs.includes(b)&&((b.t-=dt)<=0||fires[key(b.x,b.y)]))explode(b);
+  foes.forEach(f=>step(f,dt,wander));
+  foes=foes.filter(f=>{if(fires[key(...cell(f))]){score+=f.ghost?200:100;return false}return true});
+  const [x,y]=cell(me),k=key(x,y),it=items[k];
+  if(it&&map[y][x]!=2){
+    if(it=='🔥')power.range++;else if(it=='💣')power.bomb++;else power.speed=Math.min(power.speed+.6,5.8);
+    delete items[k];score+=50}
+  const [px,py]=pos(me);
+  if(safe<=0&&(fires[k]||foes.some(f=>{const [a,b]=pos(f);return Math.hypot(a-px,b-py)<.65})))return die();
+  if(!foes.length&&x==door[0]&&y==door[1]&&map[y][x]!=2){
+    score+=500+Math.ceil(time)*5;level++;build();state='menu';
+    show('Kapıdan geçtin!<br>Sırada '+level+'. bölüm','Devam et')}
+}
+function box(x,y,w,h,c,r=0){g.fillStyle=c;g.beginPath();g.roundRect(x,y,w,h,r);g.fill()}
+function dot(x,y,r,c){g.fillStyle=c;g.beginPath();g.arc(x,y,r,0,7);g.fill()}
+let parts=[],shake=0;
+const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
+function spark(x,y){
+  for(let i=0;i<9;i++){const a=Math.random()*7,v=30+rnd(90),smoke=i<3;
+    parts.push({x:x*S+20,y:y*S+20,vx:Math.cos(a)*v*(smoke?.25:1),vy:smoke?-25-rnd(25):Math.sin(a)*v,t:smoke?.9:.3+Math.random()*.3,smoke})}
+}
+function flames(now){
+  [['#dc2626',16],['#f97316',13],['#fde047',8.5],['#fffbeb',4]].forEach(([c,R],n)=>{
+    for(const k in fires){
+      const [x,y]=k.split(',').map(Number),a=fires[k]/.5,X=x*S+20,Y=y*S+20;
+      const w=Math.max(0,Math.min(1,(1-a)*6+.35)*Math.min(1,a*2.5));
+      const r=Math.max(0,(R+Math.sin(now/40+x*3+y*5+n)*2.5)*w);
+      dot(X,Y,r*1.15,c);
+      for(const [dx,dy] of D)if(fires[key(x+dx,y+dy)])box(X+(dx?Math.min(0,dx*20):-r),Y+(dy?Math.min(0,dy*20):-r),dx?20:r*2,dy?20:r*2,c);
+      if(n<2)for(let i=0;i<5;i++){const q=i*1.26+now/130+x+y;
+        dot(X+Math.cos(q)*r,Y+Math.sin(q)*r,Math.max(0,r*(.3+.15*Math.sin(now/60+i*2))),c)}
+    }
+  });
+  for(const p of parts){g.globalAlpha=Math.min(1,p.t*(p.smoke?.6:3));
+    dot(p.x,p.y,p.smoke?14-p.t*8:2.5,p.smoke?'#374151':'#fef08a')}
+  g.globalAlpha=1;
+}
+function hero(now){
+  const [x,y]=pos(me),walk=me.x!=me.tx||me.y!=me.ty,s=walk?Math.sin(now/70):0;
+  const X=x*S+20,Y=y*S+20-(walk?Math.abs(s)*2:Math.sin(now/400)*.6);
+  const d=me.d,side=d==1?-1:d==2?1:0,back=d==0,o='#1c1917';
+  g.fillStyle='#0005';g.beginPath();g.ellipse(X,y*S+38,13,4,0,0,7);g.fill();
+  for(const f of [-1,1]){const l=Math.max(0,s*f)*4;box(X+f*6-5,Y+12-l,10,8,o,3);box(X+f*6-4,Y+13-l,8,5,'#92400e',2)}
+  box(X-11,Y,22,16,o,7);box(X-10,Y+1,20,14,'#ef4444',6);box(X-8,Y+6,16,9,'#2563eb',3);
+  for(const f of [-1,1]){box(X+f*6-1.5,Y+1,3,7,'#2563eb');dot(X+f*6,Y+8,1.5,'#fde047');
+    const ay=Y+7+s*f*3;dot(X+f*12,ay,4.5,o);dot(X+f*12,ay,3.3,'#f2b98a')}
+  if(back){box(X-7,Y+2,14,12,o,4);box(X-6,Y+3,12,10,'#a16207',3)}
+  dot(X,Y-5,12.5,o);dot(X,Y-5,11.3,back?'#7c2d12':'#f6c49a');
+  if(!back){const blink=now%3000<120;
+    for(const f of [-1,1]){const ex=X+f*4.5+side*4;
+      if(blink)box(ex-2.5,Y-3,5,1.5,o);else{dot(ex,Y-3,3,'#fff');dot(ex+side,Y-2.5,2,o);dot(ex+side-.7,Y-3.3,.7,'#fff')}
+      dot(X+f*7.5+side*2,Y+1,2,'#fb718588')}
+    g.strokeStyle=o;g.lineWidth=1.3;g.beginPath();g.arc(X+side*4,Y+1,3,.3,2.85);g.stroke()}
+  box(X-13.5,Y-20,27,13,o,[13,13,3,3]);box(X-12.3,Y-18.8,24.6,10.5,'#facc15',[12,12,2,2]);
+  box(X-8,Y-17,7,2.5,'#fef9c3',2);box(X-15,Y-10,30,4,o,2);box(X-14,Y-9.3,28,2.6,'#eab308',1);
+  if(!back){const lx=X+side*8;dot(lx,Y-13,8,'#fef08a44');dot(lx,Y-13,4.8,o);dot(lx,Y-13,3.5,'#fffde7')}
+}
+function emoji(t,x,y){g.font='26px sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillStyle='#000';g.fillText(t,x*S+20,y*S+22)}
+function draw(now){
+  g.save();if(shake>0&&!calm)g.translate(rnd(7)-3,rnd(7)-3);
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){
+    const X=x*S,Y=y*S,t=map[y][x],k=key(x,y);
+    box(X,Y,S,S,(x+y)%2?'#4f7f6a':'#58896f');
+    if(t==1){box(X,Y,S,S,'#2b3f4a');box(X+3,Y+3,34,30,'#5d7784',5)}
+    else if(t==2){box(X+2,Y+2,36,36,'#9a5b2c',4);box(X+6,Y+6,28,28,'#c4813f',2);box(X+6,Y+17,28,6,'#9a5b2c')}
+    else{
+      if(door[0]==x&&door[1]==y){box(X+7,Y+4,26,36,foes.length?'#243238':'#fde047',13);dot(X+26,Y+24,3,'#9a5b2c')}
+      if(items[k]){box(X+4,Y+4,32,32,'#fff3d6',8);emoji(items[k],x,y)}
+    }
+  }
+  flames(now);
+  for(const b of bombs){const X=b.x*S+20,Y=b.y*S+22,r=13+Math.sin(now/90)*1.5;
+    dot(X,Y,r,'#111c24');dot(X-4,Y-5,3,'#8aa5b5');box(X-2,Y-r-7,4,8,'#d6b98c');dot(X,Y-r-7,3,now%200<100?'#fde047':'#f97316')}
+  for(const f of foes){const [x,y]=pos(f),X=x*S+20,Y=y*S+20,c=f.ghost?'#c4b5fdcc':'#f472b6';
+    dot(X,Y,15,c);box(X-15,Y,30,14,c,f.ghost?2:7);
+    for(const s of [-6,6]){dot(X+s,Y-2,4,'#fff');dot(X+s,Y-1,2,'#111')}}
+  if(safe<=0||now%200<130)hero(now);
+  g.restore();
+  $('hud').innerHTML=`<span>Bölüm ${level}</span><span>❤️ ${lives}</span><span>👾 ${foes.length}</span><span>⏱ ${Math.ceil(time)}</span><span>Puan ${score}</span>`;
+}
+let last=0;
+function loop(now){const dt=Math.min((now-last)/1000,.05);last=now;if(state=='play')update(dt);draw(now);requestAnimationFrame(loop)}
+function pause(){if(state=='play'){state='pause';held=[];show('Duraklatıldı','Devam et')}}
+$('go').onclick=()=>{if(state=='pause'||level>1&&lives>0&&$('go').textContent=='Devam et'){held=[];play()}else start();$('go').blur()};
+const off=d=>held=held.filter(v=>v!=d),on=d=>{off(d);held.push(d)};
+const keys={ArrowUp:0,w:0,ArrowLeft:1,a:1,ArrowRight:2,d:2,ArrowDown:3,s:3};
+addEventListener('keydown',e=>{const k=e.key.length>1?e.key:e.key.toLowerCase();
+  if(k in keys){e.preventDefault();on(keys[k])}
+  else if(k==' '&&state=='play'){e.preventDefault();drop()}
+  else if(k=='p')state=='pause'?play():pause()});
+addEventListener('keyup',e=>{const k=e.key.length>1?e.key:e.key.toLowerCase();if(k in keys)off(keys[k])});
+document.querySelectorAll('[data-d]').forEach(b=>{const d=+b.dataset.d;
+  b.onpointerdown=e=>{e.preventDefault();on(d)};
+  b.onpointerup=b.onpointercancel=b.onpointerleave=()=>off(d);
+  b.oncontextmenu=e=>e.preventDefault()});
+$('bomb').onpointerdown=e=>{e.preventDefault();drop()};
+document.addEventListener('visibilitychange',()=>document.hidden&&pause());
+level=1;lives=3;score=0;power={bomb:1,range:1,speed:3.4};build();state='menu';
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

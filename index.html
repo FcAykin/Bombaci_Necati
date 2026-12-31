@@ -13,7 +13,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:600 15px system-ui,sans
 main{max-width:520px;margin:auto;padding:8px}
 h1{font-size:24px;margin:2px;color:var(--hot)}
 #hud{display:flex;justify-content:space-between;margin:6px 2px}
-#wrap{position:relative;max-width:calc(62vh * 1.18);margin:auto}
+#wrap{position:relative;max-width:calc(54vh * 1.18);margin:auto}
 canvas{width:100%;display:block;border-radius:6px}
 #msg{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:#0c1a1de0;color:#fff;border-radius:6px;padding:12px}
 #msg[hidden]{display:none}
@@ -22,7 +22,8 @@ button:focus:not(:focus-visible){outline:0}
 button{-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;font:inherit;border:0;border-radius:12px;background:var(--panel);color:var(--ink);touch-action:none;cursor:pointer}
 #go{background:#fb923c;color:#1a0d05;padding:12px 28px}
 #pad{display:flex;flex-direction:row-reverse;justify-content:space-between;align-items:center;margin-top:10px}
-#dirs{display:grid;grid-template:repeat(3,48px)/repeat(3,54px);gap:3px}
+#dirs{display:grid;grid-template:repeat(3,62px)/repeat(3,68px);gap:3px}
+#dirs button{font-size:24px}
 #bomb{width:104px;height:104px;border-radius:50%;background:#fb923c;color:#1a0d05;margin-left:8px}
 </style>
 </head>

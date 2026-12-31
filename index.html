@@ -21,9 +21,9 @@ canvas{width:100%;display:block;border-radius:6px}
 button:focus:not(:focus-visible){outline:0}
 button{-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;font:inherit;border:0;border-radius:12px;background:var(--panel);color:var(--ink);touch-action:none;cursor:pointer}
 #go{background:#fb923c;color:#1a0d05;padding:12px 28px}
-#pad{display:flex;justify-content:space-between;align-items:center;margin-top:10px}
+#pad{display:flex;flex-direction:row-reverse;justify-content:space-between;align-items:center;margin-top:10px}
 #dirs{display:grid;grid-template:repeat(3,48px)/repeat(3,54px);gap:3px}
-#bomb{width:104px;height:104px;border-radius:50%;background:#fb923c;color:#1a0d05;margin-right:8px}
+#bomb{width:104px;height:104px;border-radius:50%;background:#fb923c;color:#1a0d05;margin-left:8px}
 </style>
 </head>
 <body>
@@ -54,7 +54,7 @@ const ent=(x,y,sp,ghost)=>({x,y,tx:x,ty:y,p:0,sp,ghost,d:rnd(4)});
 const pos=e=>[e.x+(e.tx-e.x)*e.p,e.y+(e.ty-e.y)*e.p];
 const cell=e=>pos(e).map(Math.round);
 const bombAt=(x,y)=>bombs.find(b=>b.x==x&&b.y==y);
-const free=(x,y)=>!map[y][x]&&!bombAt(x,y);
+const free=(x,y,ghost)=>map[y][x]!=1&&(ghost||map[y][x]!=2)&&!bombAt(x,y);
 let live=false;
 function save(){if(!live)return;try{localStorage.setItem('necati',JSON.stringify({level,lives,score,time,power,map,items,door,bombs,me:cell(me),foes:foes.map(f=>[...cell(f),f.sp,f.ghost])}))}catch(e){}}
 
@@ -196,9 +196,13 @@ function draw(now){
   flames(now);
   for(const b of bombs){const X=b.x*S+20,Y=b.y*S+22,r=13+Math.sin(now/90)*1.5;
     dot(X,Y,r,'#111c24');dot(X-4,Y-5,3,'#8aa5b5');box(X-2,Y-r-7,4,8,'#d6b98c');dot(X,Y-r-7,3,now%200<100?'#fde047':'#f97316')}
-  for(const f of foes){const [x,y]=pos(f),X=x*S+20,Y=y*S+20,c=f.ghost?'#c4b5fdcc':'#f472b6';
-    dot(X,Y,15,c);box(X-15,Y,30,14,c,f.ghost?2:7);
-    for(const s of [-6,6]){dot(X+s,Y-2,4,'#fff');dot(X+s,Y-1,2,'#111')}}
+  for(const f of foes){const [x,y]=pos(f),X=x*S+20,Y=y*S+20,h=now/6%360,c=f.ghost?`hsl(${h},90%,60%)`:'#f472b6';
+    if(f.ghost){dot(X,Y,21+Math.sin(now/120)*2,`hsla(${h},100%,65%,.35)`);
+      g.fillStyle='#fde047';for(const s of [-1,1]){g.beginPath();g.moveTo(X+s*4,Y-13);g.lineTo(X+s*14,Y-22);g.lineTo(X+s*13,Y-6);g.fill()}}
+    dot(X,Y,15,c);box(X-15,Y,30,f.ghost?10:14,c,f.ghost?0:7);
+    if(f.ghost)for(let i=-10;i<=10;i+=10)dot(X+i,Y+10+Math.sin(now/90+i)*1.5,5,c);
+    for(const s of [-6,6]){dot(X+s,Y-2,4,f.ghost?'#fef08a':'#fff');dot(X+s,Y-1,2,f.ghost?'#dc2626':'#111');
+      if(f.ghost){g.strokeStyle='#111';g.lineWidth=2;g.beginPath();g.moveTo(X+s*1.7,Y-10);g.lineTo(X+s*.4,Y-6);g.stroke()}}}
   if(safe<=0||now%200<130)hero(now);
   g.restore();
   $('hud').innerHTML=`<span>Bölüm ${level}</span><span>❤️ ${lives}</span><span>👾 ${foes.length}</span><span>⏱ ${Math.ceil(time)}</span><span>Puan ${score}</span>`;

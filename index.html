@@ -18,7 +18,8 @@ canvas{width:100%;display:block;border-radius:6px}
 #msg{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:#0c1a1de0;color:#fff;border-radius:6px;padding:12px}
 #msg[hidden]{display:none}
 #msg p{margin:0;font-weight:500;line-height:1.5}
-button{font:inherit;border:0;border-radius:12px;background:var(--panel);color:var(--ink);touch-action:none;cursor:pointer}
+button:focus:not(:focus-visible){outline:0}
+button{-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;font:inherit;border:0;border-radius:12px;background:var(--panel);color:var(--ink);touch-action:none;cursor:pointer}
 #go{background:#fb923c;color:#1a0d05;padding:12px 28px}
 #pad{display:flex;justify-content:space-between;align-items:center;margin-top:10px}
 #dirs{display:grid;grid-template:repeat(3,48px)/repeat(3,54px);gap:3px}
@@ -53,7 +54,9 @@ const ent=(x,y,sp,ghost)=>({x,y,tx:x,ty:y,p:0,sp,ghost,d:rnd(4)});
 const pos=e=>[e.x+(e.tx-e.x)*e.p,e.y+(e.ty-e.y)*e.p];
 const cell=e=>pos(e).map(Math.round);
 const bombAt=(x,y)=>bombs.find(b=>b.x==x&&b.y==y);
-const free=(x,y,ghost)=>map[y][x]!=1&&(ghost||map[y][x]!=2)&&!bombAt(x,y);
+const free=(x,y)=>!map[y][x]&&!bombAt(x,y);
+let live=false;
+function save(){if(!live)return;try{localStorage.setItem('necati',JSON.stringify({level,lives,score,time,power,map,items,door,bombs,me:cell(me),foes:foes.map(f=>[...cell(f),f.sp,f.ghost])}))}catch(e){}}
 
 function build(){
   map=[];items={};bombs=[];fires={};time=180;
@@ -72,11 +75,11 @@ function build(){
 }
 function spawn(){me=ent(1,1,0);me.d=3;safe=2.5;held=[]}
 function start(){level=1;lives=3;score=0;power={bomb:1,range:1,speed:3.4};build();play()}
-function play(){state='play';$('msg').hidden=true}
+function play(){live=true;state='play';$('msg').hidden=true}
 function show(t,b){$('txt').innerHTML=t;$('go').textContent=b;$('msg').hidden=false}
-function end(){state='menu';if(score>best){best=score;try{localStorage.setItem('fitilBest',best)}catch(e){}}
+function end(){state='menu';live=false;try{localStorage.removeItem('necati')}catch(e){}if(score>best){best=score;try{localStorage.setItem('fitilBest',best)}catch(e){}}
   show('Oyun bitti<br>Puan: '+score+'<br>En iyi: '+best,'Tekrar oyna')}
-function die(){if(--lives<=0)return end();bombs=[];fires={};spawn()}
+function die(){if(--lives<=0)return end();bombs=[];fires={};spawn();save()}
 function drop(){
   if(state!='play')return;
   const [x,y]=cell(me);
@@ -130,7 +133,7 @@ function update(dt){
   const [px,py]=pos(me);
   if(safe<=0&&(fires[k]||foes.some(f=>{const [a,b]=pos(f);return Math.hypot(a-px,b-py)<.65})))return die();
   if(!foes.length&&x==door[0]&&y==door[1]&&map[y][x]!=2){
-    score+=500+Math.ceil(time)*5;level++;build();state='menu';
+    score+=500+Math.ceil(time)*5;level++;build();save();state='menu';
     show('Kapıdan geçtin!<br>Sırada '+level+'. bölüm','Devam et')}
 }
 function box(x,y,w,h,c,r=0){g.fillStyle=c;g.beginPath();g.roundRect(x,y,w,h,r);g.fill()}
@@ -216,8 +219,14 @@ document.querySelectorAll('[data-d]').forEach(b=>{const d=+b.dataset.d;
   b.onpointerup=b.onpointercancel=b.onpointerleave=()=>off(d);
   b.oncontextmenu=e=>e.preventDefault()});
 $('bomb').onpointerdown=e=>{e.preventDefault();drop()};
-document.addEventListener('visibilitychange',()=>document.hidden&&pause());
+document.addEventListener('visibilitychange',()=>{if(document.hidden){save();pause()}});
+addEventListener('pagehide',save);
+setInterval(()=>state=='play'&&save(),500);
 level=1;lives=3;score=0;power={bomb:1,range:1,speed:3.4};build();state='menu';
+try{const s=JSON.parse(localStorage.getItem('necati'));if(s&&s.lives>0){
+  ({level,lives,score,time,power,map,items,door,bombs}=s);me=ent(...s.me,0);me.d=3;
+  foes=s.foes.map(([x,y,sp,gh])=>ent(x,y,sp,gh));safe=2.5;live=true;state='pause';
+  show('Kaldığın yerden devam et<br>Bölüm '+level+', can: '+lives,'Devam et')}}catch(e){}
 requestAnimationFrame(loop);
 </script>
 </body>
